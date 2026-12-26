@@ -1,293 +1,176 @@
-// Provider Configurations
-const PROVIDERS = {
-    gemini: {
-        name: "Google Gemini",
-        models: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"],
-        defaultModel: "gemini-2.5-flash",
-        getEndpoint: (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        buildRequest: (apiKey, prompt) => ({
-            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-        }),
-        parseResponse: (data) => data.candidates?.[0]?.content?.parts?.[0]?.text || ""
-    },
-    openai: {
-        name: "OpenAI",
-        models: ["gpt-5.2-pro", "gpt-4.1", "gpt-5.2", "gpt-5-mini", "gpt-5-nano"],
-        defaultModel: "gpt-5-nano",
-        getEndpoint: () => "https://api.openai.com/v1/chat/completions",
-        buildRequest: (apiKey, prompt) => ({
-            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-            body: JSON.stringify({ model: null, messages: [{ role: "user", content: prompt }] })
-        }),
-        parseResponse: (data) => data.choices?.[0]?.message?.content || ""
-    },
-    anthropic: {
-        name: "Anthropic",
-        models: ["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-5"],
-        defaultModel: "claude-sonnet-4-5",
-        getEndpoint: () => "https://api.anthropic.com/v1/messages",
-        buildRequest: (apiKey, prompt) => ({
-            headers: {
-                "Content-Type": "application/json",
-                "x-api-key": apiKey,
-                "anthropic-version": "2023-06-01",
-                "anthropic-dangerous-direct-browser-access": "true"
-            },
-            body: JSON.stringify({
-                model: null,
-                max_tokens: 1024,
-                messages: [{ role: "user", content: prompt }]
-            })
-        }),
-        parseResponse: (data) => data.content?.[0]?.text || ""
-    },
-    mistral: {
-        name: "Mistral AI",
-        models: ["mistral-large", "mistral-medium", "mistral-small", "mistral-mini"],
-        defaultModel: "mistral-medium",
-        getEndpoint: () => "https://api.mistral.ai/v1/chat/completions",
-        buildRequest: (apiKey, prompt) => ({
-            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-            body: JSON.stringify({ model: null, messages: [{ role: "user", content: prompt }] })
-        }),
-        parseResponse: (data) => data.choices?.[0]?.message?.content || ""
-    },
-    groq: {
-        name: "Groq",
-        models: ["llama-3.3-70b-versatile", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct",],
-        defaultModel: "openai/gpt-oss-120b",
-        getEndpoint: () => "https://api.groq.com/openai/v1/chat/completions",
-        buildRequest: (apiKey, prompt) => ({
-            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-            body: JSON.stringify({ model: null, messages: [{ role: "user", content: prompt }] })
-        }),
-        parseResponse: (data) => data.choices?.[0]?.message?.content || ""
+import { PROVIDERS, ProviderError, streamCompletion } from "./lib/providers.js";
+import { buildPrompt } from "./lib/prompt.js";
+import { addToHistory, draftKey, loadDocuments, loadSettings, saveDraft } from "./lib/store.js";
+
+// How often the draft in storage is refreshed while text streams in.
+const SAVE_INTERVAL_MS = 100;
+
+// Generations in progress, by tab.
+const running = new Map();
+
+// The popup starts and stops generation with messages, then follows progress by
+// watching the draft in storage.session. That way closing the popup loses nothing.
+// Any other message just wakes this script, which runs clearInterruptedDrafts().
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.action === "generate") {
+        // Responding only when finished keeps Firefox's event page alive.
+        generate(message.tab).then(() => sendResponse());
+        return true;
     }
-};
-
-// Generate email using selected provider
-async function generateEmail(pageData, settings, documents) {
-    const { apiKey, provider, model, personalNote } = settings;
-
-    if (!apiKey) throw new Error("API key not configured. Please go to Settings.");
-    if (!provider || !PROVIDERS[provider]) throw new Error("Invalid provider selected.");
-
-    const providerConfig = PROVIDERS[provider];
-    const selectedModel = model || providerConfig.defaultModel;
-
-    const prompt = buildPrompt(pageData, documents, personalNote);
-    const endpoint = providerConfig.getEndpoint(selectedModel);
-    const { headers, body } = providerConfig.buildRequest(apiKey, prompt);
-
-    // Inject model for APIs that need it
-    let requestBody = JSON.parse(body);
-    if (requestBody.model === null) {
-        requestBody.model = selectedModel;
-    }
-
-    const response = await fetch(endpoint, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(requestBody)
-    });
-
-    if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        const errorMsg = errorData.error?.message || response.statusText || "API request failed";
-        throw new Error(`${providerConfig.name} API Error: ${errorMsg}`);
-    }
-
-    const data = await response.json();
-    return providerConfig.parseResponse(data);
-}
-
-// Build the prompt for email generation
-function buildPrompt(pageData, documents, personalNote) {
-    // Get content - support both property names
-    const pageContent = pageData.clean_context || pageData.full_text || "";
-
-    // Build documents context from all uploaded documents
-    let documentsContext = "";
-    if (documents && documents.length > 0) {
-        documentsContext = documents.map(doc =>
-            `### ${doc.label}:\n${doc.content}`
-        ).join("\n\n");
-    } else {
-        documentsContext = "Not provided - use generic introduction";
-    }
-    let jobContext = "";
-    if (pageData.job_data && pageData.job_data.title) {
-        const jd = pageData.job_data;
-        jobContext = `
-## Job Listing Details:
-- Job Title: ${jd.title || "N/A"}
-- Company: ${jd.company || "N/A"}
-- Location: ${jd.location || "N/A"}
-${jd.salary ? `- Salary: ${jd.salary}` : ""}
-${jd.details?.length ? `- Details: ${jd.details.join(", ")}` : ""}
-
-${jd.description ? `Job Description Summary:\n${jd.description.substring(0, 3000)}` : ""}
-`;
-    }
-
-    return `You are an expert cold email copywriter who has helped thousands of job seekers land interviews at top companies. Your emails have exceptional open and response rates because they feel genuine, specific, and compelling.
-
-## YOUR WRITING PHILOSOPHY:
-- **Brevity is power**: 150 words max. Hiring managers skim emails in 10 seconds.
-- **Specificity wins**: Generic flattery fails. Reference exact details from their job posting/company.
-- **Human first**: Write like a real person, not a template. No corporate jargon.
-- **Value-oriented**: Show what YOU bring to THEM, not just what you want.
-
-## AVOID THESE ANTI-PATTERNS (instant delete triggers):
-- "I hope this email finds you well"
-- "I am writing to express my interest in..."
-- "I believe I would be a great fit"
-- "Please find my resume attached"
-- Starting with "My name is..."
-- Listing generic skills without context
-- Being overly formal or stiff
-- Using em dashes excessively
-- Exclamation marks overuse
-
-## WINNING EMAIL STRUCTURE:
-
-**Opening Hook (1-2 sentences):**
-Start with something specific that caught your attention - a recent company news, product feature, job requirement, or industry insight. Show you did your homework.
-
-**The Connection (2-3 sentences):**
-Bridge your background to their specific needs. Use concrete numbers, project names, or outcomes. "At [Company], I [specific achievement] that [measurable result]."
-
-**The Ask (1 sentence):**
-Soft, low-commitment CTA. "Would you be open to a brief chat this week?" or "Happy to share more details if helpful."
-
-**Sign-off:**
-Simple. "Best, [Name]" or "Thanks, [Name]"
-
----
-
-## SENDER'S PROFILE & DOCUMENTS:
-${documentsContext}
-
----
-
-## RECIPIENT INFO (from webpage):
-Platform: ${pageData.platform || "Unknown"}
-URL: ${pageData.url || "Unknown"}
-${jobContext}
-
-## WEBPAGE CONTENT:
-${pageContent.substring(0, 8000)}
-
-## SENDER'S ADDITIONAL NOTES:
-${personalNote || "None"}
-
----
-
-## YOUR TASK:
-Write a cold email that will make the recipient want to respond. 
-
-**Requirements:**
-1. Hook them in the first line with something specific to THEM
-2. Connect sender's experience to their EXACT needs (reference the job posting)
-3. Include at least one concrete metric or achievement from sender's background
-4. Keep it under 150 words
-5. Sound like a confident professional, not a desperate job seeker
-6. End with a low-friction ask
-7. You need not deviate from the job posting
-8. Do not make up any information, no lying, no fake achievements and compliments
-9. Try to use the job posting as much as possible
-10. Do not use any generic or cliched phrases
-11. Start with a nice introductions, then move on to the main content
-
-**Output:**
-Email body only. Start with a greeting like "Hi [Name/Team]," — no subject line.`
-}
-
-// Listen for messages from popup
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === "generate_email") {
-        handleGenerateEmail(request.tabId)
-            .then(email => sendResponse({ email }))
-            .catch(err => sendResponse({ error: err.message }));
-        return true; // Keep channel open for async response
+    if (message.action === "stop") {
+        running.get(message.tabId)?.abort();
     }
 });
 
-// Listen for keyboard commands
 chrome.commands.onCommand.addListener(async (command) => {
-    if (command === "generate_email") {
-        try {
-            // Get active tab
-            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            if (!tab) return;
+    if (command !== "generate_email") return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab) return;
 
-            // Show notification that we're generating
-            await showNotification("Generating email...", "Analyzing page content");
+    await setBadge(tab.id, "…", "#6366f1");
+    const draft = await generate(tab);
+    if (draft.status === "done" && await copyToClipboard(tab.id, draft.text)) {
+        await flashBadge(tab.id, "✓", "#22c55e");
+    } else {
+        // The popup shows the error, or the finished draft if only copying failed.
+        await flashBadge(tab.id, "!", "#ef4444");
+    }
+});
 
-            // Generate the email
-            const email = await handleGenerateEmail(tab.id);
+chrome.tabs.onRemoved.addListener((tabId) => {
+    running.get(tabId)?.abort();
+    running.delete(tabId);
+    chrome.storage.session.remove(draftKey(tabId));
+});
 
-            // Copy to clipboard by injecting a script
-            await chrome.scripting.executeScript({
-                target: { tabId: tab.id },
-                func: (text) => {
-                    navigator.clipboard.writeText(text);
-                },
-                args: [email]
+// A draft left "working" by a background script that was killed can never finish.
+async function clearInterruptedDrafts() {
+    for (const [key, draft] of Object.entries(await chrome.storage.session.get(null))) {
+        if (draft.status === "working" && !running.has(Number(key.split(":")[1]))) {
+            await chrome.storage.session.set({
+                [key]: { ...draft, status: "error", error: { code: "network", message: "The browser interrupted this draft." } }
             });
-
-            // Show success notification
-            await showNotification("Email Ready!", "Copied to clipboard. Press Ctrl+V to paste.");
-
-        } catch (err) {
-            await showNotification("Error", err.message);
         }
     }
-});
+}
+clearInterruptedDrafts();
 
-// Show notification helper
-async function showNotification(title, message) {
-    // Create a notification using chrome.notifications if available
-    // For now, we'll use a simple badge update
+// Writes an email for the tab and returns the final draft. Never rejects.
+async function generate(tab) {
+    running.get(tab.id)?.abort();
+    const controller = new AbortController();
+    running.set(tab.id, controller);
+
+    const draft = { url: tab.url, status: "working", step: "Reading this page…", text: "" };
+    const save = () => running.get(tab.id) === controller && saveDraft(tab.id, draft);
+
+    // Chrome stops a service worker after 30 idle seconds, and a reasoning model
+    // can stay silent for longer. Any extension API call resets that timer.
+    const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20_000);
+
     try {
-        await chrome.action.setBadgeText({ text: "✓" });
-        await chrome.action.setBadgeBackgroundColor({ color: "#22c55e" });
-        setTimeout(async () => {
-            await chrome.action.setBadgeText({ text: "" });
-        }, 3000);
-    } catch (e) {
-        console.log("Notification:", title, message);
+        await save();
+
+        const { provider, apiKeys, models, personalNote } = await loadSettings();
+        const config = PROVIDERS[provider];
+        const apiKey = apiKeys[provider];
+        if (!apiKey) throw new ProviderError("no_key", `Add your ${config.name} API key in Settings first.`);
+
+        const page = await readPage(tab.id);
+        draft.step = `Waiting for ${config.name}…`;
+        await save();
+
+        let lastSave = 0;
+        draft.text = await streamCompletion({
+            provider,
+            apiKey,
+            model: models[provider] ?? config.defaultModel,
+            ...buildPrompt({ page, documents: await loadDocuments(), personalNote }),
+            signal: controller.signal,
+            onText: (text) => {
+                draft.text = text;
+                draft.step = "Writing…";
+                if (Date.now() - lastSave >= SAVE_INTERVAL_MS) {
+                    lastSave = Date.now();
+                    save();
+                }
+            }
+        });
+        draft.status = "done";
+        await addToHistory({ email: draft.text, url: tab.url, title: tab.title || "Unknown Page", timestamp: Date.now() });
+    } catch (err) {
+        if (controller.signal.aborted) {
+            draft.status = "stopped";
+        } else {
+            draft.status = "error";
+            draft.error = { code: err instanceof ProviderError ? err.code : "unknown", message: err.message };
+        }
+    } finally {
+        clearInterval(keepAlive);
+        await save();
+        if (running.get(tab.id) === controller) running.delete(tab.id);
+    }
+    return draft;
+}
+
+async function readPage(tabId) {
+    let result;
+    try {
+        [{ result }] = await chrome.scripting.executeScript({
+            target: { tabId },
+            files: ["content_scripts/scraper.js"]
+        });
+    } catch {
+        // Browser pages, extension stores and PDF viewers don't allow scripts.
+    }
+    if (!result?.content) {
+        throw new ProviderError("page", "Candy Mail can't read this page.");
+    }
+    return result;
+}
+
+async function copyToClipboard(tabId, text) {
+    try {
+        // Firefox's event page has clipboard access. Chrome's service worker
+        // doesn't, so there the copy has to happen inside the tab.
+        if (navigator.clipboard) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+        const [{ result }] = await chrome.scripting.executeScript({
+            target: { tabId },
+            func: copyFromPage,
+            args: [text]
+        });
+        return result;
+    } catch {
+        return false;
     }
 }
 
-// Handle the email generation flow
-async function handleGenerateEmail(tabId) {
-    // Get user settings from sync storage
-    const settings = await chrome.storage.sync.get(["apiKey", "provider", "model", "personalNote"]);
-
-    // Get documents from local storage
-    const localData = await chrome.storage.local.get(["documents"]);
-    const documents = localData.documents || [];
-
-    // Inject and execute scraper
-    const results = await chrome.scripting.executeScript({
-        target: { tabId },
-        files: ["content_scripts/scraper.js"]
-    });
-
-    if (!results || !results[0] || !results[0].result) {
-        throw new Error("Failed to scrape page content.");
-    }
-
-    const pageData = results[0].result;
-
-    if (pageData.error) {
-        throw new Error("Scraper error: " + pageData.error);
-    }
-
-    return await generateEmail(pageData, settings, documents);
+// Runs inside the page. execCommand still works on http:// pages and when the
+// page has lost focus, where navigator.clipboard is unavailable.
+function copyFromPage(text) {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.cssText = "position:fixed;opacity:0";
+    document.body.append(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    return copied;
 }
 
-// Expose PROVIDERS for options page
-self.PROVIDERS = PROVIDERS;
+async function setBadge(tabId, text, color) {
+    try {
+        await chrome.action.setBadgeBackgroundColor({ tabId, color });
+        await chrome.action.setBadgeText({ tabId, text });
+    } catch {
+        // The tab was closed.
+    }
+}
+
+async function flashBadge(tabId, text, color) {
+    await setBadge(tabId, text, color);
+    setTimeout(() => setBadge(tabId, "", color), 4000);
+}

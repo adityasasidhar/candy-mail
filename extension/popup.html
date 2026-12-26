@@ -6,13 +6,14 @@
   <title>Candy Mail</title>
   <style>
     :root {
+      color-scheme: dark;
       --bg: #000000;
       --bg-secondary: #0a0a0a;
       --bg-card: #111111;
       --bg-hover: #1a1a1a;
       --text: #f5f5f7;
       --text-secondary: #86868b;
-      --text-tertiary: #6e6e73;
+      --text-tertiary: #85858b;
       --accent: #6366f1;
       --accent-light: #818cf8;
       --border: rgba(255, 255, 255, 0.08);
@@ -158,10 +159,29 @@
       background-color: var(--accent-light);
     }
 
-    .btn-primary:disabled {
-      background-color: var(--bg-card);
-      color: var(--text-tertiary);
-      cursor: not-allowed;
+    .btn-primary.loading {
+      background-color: var(--bg-hover);
+    }
+
+    button:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent-light);
+      outline-offset: 1px;
+    }
+
+    textarea:focus-visible {
+      outline-offset: -2px;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation-duration: 3s !important;
+        transition: none !important;
+      }
     }
 
     /* Progress Bar */
@@ -175,8 +195,6 @@
     }
 
     .progress-label {
-      display: flex;
-      justify-content: space-between;
       font-size: 11px;
       color: var(--text-tertiary);
       margin-bottom: 6px;
@@ -193,11 +211,6 @@
       height: 100%;
       background: linear-gradient(90deg, var(--accent), var(--accent-light));
       border-radius: 2px;
-      width: 0%;
-      transition: width 0.3s ease;
-    }
-
-    .progress-fill.indeterminate {
       width: 30%;
       animation: indeterminate 1.5s ease-in-out infinite;
     }
@@ -265,6 +278,11 @@
       border-color: var(--border-light);
     }
 
+    .btn-small:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
     .btn-small.success {
       background: rgba(34, 197, 94, 0.15);
       color: var(--success);
@@ -309,9 +327,13 @@
       color: var(--text-tertiary);
     }
 
-    .error-help a {
+    .error-help button {
+      padding: 0;
+      background: none;
+      border: none;
+      font: inherit;
       color: var(--accent-light);
-      text-decoration: none;
+      cursor: pointer;
     }
 
     /* History Section */
@@ -339,7 +361,6 @@
     .history-item {
       padding: 12px;
       border-bottom: 1px solid var(--border);
-      cursor: pointer;
       transition: background 0.15s ease;
     }
 
@@ -453,10 +474,6 @@
       display: inline-block;
     }
 
-    .btn-primary.loading .btn-text {
-      opacity: 0.7;
-    }
-
     /* Scrollbar */
     ::-webkit-scrollbar {
       width: 6px;
@@ -484,7 +501,7 @@
         <h1>Candy Mail</h1>
       </div>
       <div class="header-actions">
-        <button class="icon-btn" id="settingsBtn" title="Settings">
+        <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3" />
             <path
@@ -495,29 +512,27 @@
     </header>
 
     <!-- Tabs -->
-    <div class="tabs">
-      <button class="tab active" data-tab="generate">Generate</button>
-      <button class="tab" data-tab="history">History <span id="historyCount"></span></button>
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="generate" role="tab" aria-selected="true"
+        aria-controls="generateSection">Generate</button>
+      <button class="tab" data-tab="history" role="tab" aria-selected="false" aria-controls="historySection">History <span id="historyCount"></span></button>
     </div>
 
     <!-- Generate Section -->
-    <div class="section active" id="generateSection">
+    <div class="section active" id="generateSection" role="tabpanel">
       <button class="btn-primary" id="generateBtn">
         <span class="spinner"></span>
         <span class="btn-text">Generate Email</span>
       </button>
 
       <div class="progress-container" id="progressContainer">
-        <div class="progress-label">
-          <span id="progressStatus">Analyzing page...</span>
-          <span id="progressPercent">0%</span>
-        </div>
+        <div class="progress-label" id="progressStatus" role="status"></div>
         <div class="progress-bar">
-          <div class="progress-fill" id="progressFill"></div>
+          <div class="progress-fill"></div>
         </div>
       </div>
 
-      <div class="error-container" id="errorContainer">
+      <div class="error-container" id="errorContainer" role="alert">
         <div class="error-title">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10" />
@@ -527,33 +542,53 @@
           <span id="errorTitle">Error</span>
         </div>
         <div class="error-message" id="errorMessage"></div>
-        <div class="error-help" id="errorHelp"></div>
+        <div class="error-help" id="errorHelp">
+          <span id="errorHelpText"></span>
+          <button id="errorSettings"></button>
+        </div>
       </div>
 
       <div class="output-container" id="outputContainer">
-        <textarea id="output"
+        <textarea id="output" aria-label="Email draft"
           placeholder="Click 'Generate' to create a personalized email based on this page..."></textarea>
         <div class="actions">
-          <button class="btn-small" id="copyBtn">Copy</button>
+          <button class="btn-small" id="copyBtn" disabled>Copy</button>
           <button class="btn-small" id="regenerateBtn">Regenerate</button>
         </div>
       </div>
     </div>
 
     <!-- History Section -->
-    <div class="section" id="historySection">
-      <div class="history-list" id="historyList">
+    <div class="section" id="historySection" role="tabpanel">
+      <div class="history-list">
+        <div id="historyItems"></div>
         <div class="history-empty" id="historyEmpty">
           <div class="history-empty-icon">📭</div>
           <div class="history-empty-text">No emails generated yet</div>
         </div>
       </div>
-      <div class="clear-history" id="clearHistoryContainer" style="display: none;">
+      <div class="clear-history" id="clearHistoryContainer" hidden>
         <button class="clear-history-btn" id="clearHistoryBtn">Clear All History</button>
       </div>
     </div>
   </div>
-  <script src="popup.js"></script>
+
+  <template id="historyItemTemplate">
+    <div class="history-item">
+      <div class="history-meta">
+        <span class="history-source"></span>
+        <span class="history-time"></span>
+      </div>
+      <div class="history-preview"></div>
+      <div class="history-actions">
+        <button class="history-btn use-btn">Use</button>
+        <button class="history-btn copy-btn">Copy</button>
+        <button class="history-btn delete">Delete</button>
+      </div>
+    </div>
+  </template>
+
+  <script type="module" src="popup.js"></script>
 </body>
 
 </html>

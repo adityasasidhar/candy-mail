@@ -1,377 +1,221 @@
-(function () {
-    try {
-        const url = window.location.href;
+// Injected into the current tab on demand. Returns { platform, content }.
+(() => {
+    const MAX_DESCRIPTION = 6000;
+    const MAX_PAGE_TEXT = 12000;
 
-        // 1. Identify Platform with Job-specific detection
-        const getPlatform = (url) => {
-            if (url.includes("linkedin.com/jobs/")) return "LinkedIn Job";
-            if (url.includes("linkedin.com/company/")) return "LinkedIn Company";
-            if (url.includes("linkedin.com/in/")) return "LinkedIn Profile";
-            if (url.includes("linkedin.com")) return "LinkedIn";
-            if (url.includes("github.com")) return "GitHub";
-            if (url.includes("indeed.com")) return "Indeed Job";
-            if (url.includes("glassdoor.com")) return "Glassdoor";
-            if (url.includes("jobs.lever.co")) return "Lever Job";
-            if (url.includes("boards.greenhouse.io")) return "Greenhouse Job";
-            if (url.includes("workday.com")) return "Workday Job";
-            if (url.includes("myworkdayjobs.com")) return "Workday Job";
-            if (url.includes("careers") || url.includes("jobs") || url.includes("openings")) return "Careers Page";
-            return "Web";
-        };
+    const host = location.hostname.replace(/^www\./, "");
+    const path = location.pathname;
+    const onSite = (domain) => host === domain || host.endsWith(`.${domain}`);
 
-        // 2. Enhanced Metadata Extraction
-        const getMetadata = () => {
-            const title = document.title || "";
-            const description = document.querySelector('meta[name="description"]')?.content || "";
-            const ogTitle = document.querySelector('meta[property="og:title"]')?.content || "";
-            const ogDescription = document.querySelector('meta[property="og:description"]')?.content || "";
+    const getPlatform = () => {
+        if (onSite("linkedin.com")) {
+            if (path.startsWith("/jobs/")) return "LinkedIn Job";
+            if (path.startsWith("/company/")) return "LinkedIn Company";
+            if (path.startsWith("/in/")) return "LinkedIn Profile";
+            return "LinkedIn";
+        }
+        if (onSite("github.com")) return "GitHub";
+        if (onSite("indeed.com")) return "Indeed Job";
+        if (onSite("glassdoor.com")) return "Glassdoor";
+        if (onSite("lever.co")) return "Lever Job";
+        if (onSite("greenhouse.io")) return "Greenhouse Job";
+        if (onSite("ashbyhq.com")) return "Ashby Job";
+        if (onSite("workday.com") || onSite("myworkdayjobs.com")) return "Workday Job";
+        if (/careers|jobs|openings/.test(host + path)) return "Careers Page";
+        return "Web";
+    };
 
-            return `Page Title: ${title}    
-                    OG Title: ${ogTitle}
-                    Description: ${description}
-                    OG Description: ${ogDescription}
-                    `;
-        };
+    // First non-empty text among the selectors, tried in order.
+    const textOf = (...selectors) => {
+        for (const selector of selectors) {
+            const text = document.querySelector(selector)?.innerText.trim();
+            if (text) return text;
+        }
+        return "";
+    };
 
-        // 3. LinkedIn Job-Specific Extraction
-        const getLinkedInJobData = () => {
-            let jobData = {};
+    // Breaks go in before closing tags so list items don't run together.
+    const htmlToText = (html) => new DOMParser()
+        .parseFromString(html.replace(/<br|<\/(p|li|div|h\d)>/gi, "\n$&"), "text/html")
+        .body.textContent.trim();
 
-            // Job Title
-            jobData.title = document.querySelector('.job-details-jobs-unified-top-card__job-title, .topcard__title, h1.t-24')?.textContent?.trim() ||
-                document.querySelector('h1')?.textContent?.trim() || "";
-
-            // Company Name
-            jobData.company = document.querySelector('.job-details-jobs-unified-top-card__company-name, .topcard__org-name-link, a[data-tracking-control-name="public_jobs_topcard-org-name"]')?.textContent?.trim() ||
-                document.querySelector('.jobs-unified-top-card__company-name a')?.textContent?.trim() || "";
-
-            // Location
-            jobData.location = document.querySelector('.job-details-jobs-unified-top-card__bullet, .topcard__flavor--bullet')?.textContent?.trim() ||
-                document.querySelector('.jobs-unified-top-card__bullet')?.textContent?.trim() || "";
-
-            // Job Description - try multiple selectors
-            const descriptionSelectors = [
-                '.jobs-description__content',
-                '.jobs-box__html-content',
-                '.description__text',
-                '.show-more-less-html__markup',
-                '[data-job-description]',
-                '.jobs-description',
-                '#job-details'
-            ];
-
-            for (const selector of descriptionSelectors) {
-                const el = document.querySelector(selector);
-                if (el && el.textContent?.trim().length > 100) {
-                    jobData.description = el.textContent.trim();
-                    break;
-                }
+    // schema.org data. Most job boards embed a JobPosting for Google Jobs, and it
+    // is far more stable than their class names.
+    const structuredData = [...document.querySelectorAll('script[type="application/ld+json"]')]
+        .flatMap(script => {
+            try {
+                return JSON.parse(script.textContent);
+            } catch {
+                return [];
             }
+        })
+        .flatMap(item => item?.["@graph"] ?? item)
+        .filter(item => item && typeof item === "object");
+    const findByType = (type) => structuredData.find(item => [item["@type"]].flat().includes(type));
 
-            // Employment type, level
-            jobData.details = [];
-            document.querySelectorAll('.job-details-jobs-unified-top-card__job-insight, .description__job-criteria-item').forEach(el => {
-                jobData.details.push(el.textContent?.trim());
-            });
+    const names = (value) => [value].flat().map(item => item?.name ?? item).filter(item => typeof item === "string").join(", ");
 
-            return jobData;
-        };
-
-        // 4. Indeed Job Extraction
-        const getIndeedJobData = () => {
-            let jobData = {};
-
-            jobData.title = document.querySelector('[data-testid="jobsearch-JobInfoHeader-title"], .jobsearch-JobInfoHeader-title, h1.jobsearch-JobInfoHeader-title')?.textContent?.trim() ||
-                document.querySelector('h1')?.textContent?.trim() || "";
-
-            jobData.company = document.querySelector('[data-testid="inlineHeader-companyName"], .jobsearch-InlineCompanyRating-companyHeader a, [data-company-name]')?.textContent?.trim() || "";
-
-            jobData.location = document.querySelector('[data-testid="job-location"], .jobsearch-JobInfoHeader-subtitle > div:last-child')?.textContent?.trim() || "";
-
-            jobData.description = document.querySelector('#jobDescriptionText, .jobsearch-jobDescriptionText')?.textContent?.trim() || "";
-
-            jobData.salary = document.querySelector('[data-testid="attribute_snippet_testid"], .jobsearch-JobMetadataHeader-salarySnippet')?.textContent?.trim() || "";
-
-            return jobData;
-        };
-
-        // 5. Greenhouse Job Extraction
-        const getGreenhouseJobData = () => {
-            let jobData = {};
-
-            jobData.title = document.querySelector('.app-title, h1.heading')?.textContent?.trim() ||
-                document.querySelector('h1')?.textContent?.trim() || "";
-
-            jobData.company = document.querySelector('.company-name, .logo img')?.alt ||
-                document.title.split(' at ')[1]?.split(' - ')[0]?.trim() || "";
-
-            jobData.location = document.querySelector('.location, [class*="location"]')?.textContent?.trim() || "";
-
-            jobData.description = document.querySelector('#content, .content, [class*="description"]')?.textContent?.trim() || "";
-
-            return jobData;
-        };
-
-        // 6. Lever Job Extraction
-        const getLeverJobData = () => {
-            let jobData = {};
-
-            jobData.title = document.querySelector('.posting-headline h2, h1.heading')?.textContent?.trim() ||
-                document.querySelector('h2')?.textContent?.trim() || "";
-
-            jobData.company = document.querySelector('.posting-headline .sort-by-time a')?.textContent?.trim() ||
-                document.querySelector('[data-qa="header-company-name"]')?.textContent?.trim() || "";
-
-            jobData.location = document.querySelector('.posting-categories .location, .workplaceTypes')?.textContent?.trim() || "";
-
-            // Lever has sections for content
-            const sections = [];
-            document.querySelectorAll('.posting-section').forEach(section => {
-                sections.push(section.textContent?.trim());
-            });
-            jobData.description = sections.join('\n\n');
-
-            return jobData;
-        };
-
-        // 7. Workday Job Extraction
-        const getWorkdayJobData = () => {
-            let jobData = {};
-
-            jobData.title = document.querySelector('[data-automation-id="jobPostingHeader"], h2[data-automation-id="jobTitle"]')?.textContent?.trim() ||
-                document.querySelector('h1, h2')?.textContent?.trim() || "";
-
-            jobData.company = document.querySelector('[data-automation-id="company"]')?.textContent?.trim() || "";
-
-            jobData.location = document.querySelector('[data-automation-id="locations"]')?.textContent?.trim() || "";
-
-            jobData.description = document.querySelector('[data-automation-id="jobPostingDescription"]')?.textContent?.trim() || "";
-
-            return jobData;
-        };
-
-        // 8. Generic Job Page Extraction (heuristics for any site)
-        const getGenericJobData = () => {
-            let jobData = {};
-
-            // Try common patterns for job title
-            const titleCandidates = [
-                document.querySelector('h1'),
-                document.querySelector('[class*="job-title"], [class*="jobTitle"], [class*="position-title"]'),
-                document.querySelector('[data-testid*="title"], [data-automation*="title"]')
-            ];
-            for (const el of titleCandidates) {
-                if (el?.textContent?.trim()) {
-                    jobData.title = el.textContent.trim();
-                    break;
-                }
-            }
-
-            // Try common patterns for company
-            const companyCandidates = [
-                document.querySelector('[class*="company"], [class*="employer"], [class*="organization"]'),
-                document.querySelector('[data-testid*="company"], [data-automation*="company"]')
-            ];
-            for (const el of companyCandidates) {
-                if (el?.textContent?.trim()) {
-                    jobData.company = el.textContent.trim();
-                    break;
-                }
-            }
-
-            // Job description - look for large text blocks
-            const descCandidates = [
-                document.querySelector('[class*="description"], [class*="job-details"], [class*="responsibilities"]'),
-                document.querySelector('[id*="description"], [id*="details"]'),
-                document.querySelector('article'),
-                document.querySelector('main')
-            ];
-            for (const el of descCandidates) {
-                if (el?.textContent?.trim()?.length > 200) {
-                    jobData.description = el.textContent.trim();
-                    break;
-                }
-            }
-
-            return jobData;
-        };
-
-        // 9. LinkedIn-Specific Structured Data Extraction
-        const getLinkedInStructuredData = () => {
-            let structuredData = "";
-
-            // Extract JSON-LD (LinkedIn often embeds this)
-            const jsonLdScripts = document.querySelectorAll('script[type="application/ld+json"]');
-            jsonLdScripts.forEach(script => {
-                try {
-                    const data = JSON.parse(script.textContent);
-                    structuredData += `\n--- Structured Data ---\n${JSON.stringify(data, null, 2)}\n`;
-                } catch (e) {
-                    // Silently fail for invalid JSON
-                }
-            });
-
-            // LinkedIn sometimes stores data in code tags
-            const codeTags = document.querySelectorAll('code[id*="bpr-guid"]');
-            codeTags.forEach(code => {
-                try {
-                    const data = JSON.parse(code.textContent);
-                    // Filter for relevant company/profile data
-                    if (data.companyName || data.name || data.headline) {
-                        structuredData += `\n--- LinkedIn Data ---\n${JSON.stringify(data, null, 2)}\n`;
-                    }
-                } catch (e) {
-                    // Silently fail
-                }
-            });
-
-            return structuredData;
-        };
-
-        // 10. Extract Key LinkedIn Elements (More Reliable)
-        const getLinkedInKeyInfo = () => {
-            let keyInfo = "\n--- KEY INFORMATION ---\n";
-
-            // Company Page Specific
-            const companyName = document.querySelector('h1.org-top-card-summary__title, h1[data-test-id="org-name"]')?.textContent?.trim();
-            const companyTagline = document.querySelector('.org-top-card-summary__tagline')?.textContent?.trim();
-            const companyIndustry = document.querySelector('.org-top-card-summary__industry')?.textContent?.trim();
-            const companyWebsite = document.querySelector('a[data-test-id="about-us__website"]')?.href;
-
-            // Profile Page Specific
-            const profileName = document.querySelector('.text-heading-xlarge, h1.inline')?.textContent?.trim();
-            const profileHeadline = document.querySelector('.text-body-medium.break-words, .top-card-layout__headline')?.textContent?.trim();
-            const profileLocation = document.querySelector('.text-body-small.inline.t-black--light, .top-card__subline-item')?.textContent?.trim();
-
-            if (companyName) keyInfo += `Company Name: ${companyName}\n`;
-            if (companyTagline) keyInfo += `Company Tagline: ${companyTagline}\n`;
-            if (companyIndustry) keyInfo += `Industry: ${companyIndustry}\n`;
-            if (companyWebsite) keyInfo += `Website: ${companyWebsite}\n`;
-
-            if (profileName) keyInfo += `Profile Name: ${profileName}\n`;
-            if (profileHeadline) keyInfo += `Headline: ${profileHeadline}\n`;
-            if (profileLocation) keyInfo += `Location: ${profileLocation}\n`;
-
-            return keyInfo;
-        };
-
-        // 11. Get Job Data based on platform
-        const getJobData = (platform) => {
-            switch (platform) {
-                case "LinkedIn Job":
-                    return getLinkedInJobData();
-                case "Indeed Job":
-                    return getIndeedJobData();
-                case "Greenhouse Job":
-                    return getGreenhouseJobData();
-                case "Lever Job":
-                    return getLeverJobData();
-                case "Workday Job":
-                    return getWorkdayJobData();
-                case "Careers Page":
-                    return getGenericJobData();
-                default:
-                    return null;
-            }
-        };
-
-        // 12. Improved Content Cleaner with LinkedIn-specific rules
-        const getCleanContent = () => {
-            const clone = document.body.cloneNode(true);
-
-            // LinkedIn-specific noise selectors
-            const selectorsToRemove = [
-                'script', 'style', 'noscript', 'iframe', 'svg',
-                'nav', 'footer', 'header',
-                '[role="navigation"]', '[role="banner"]', '[role="contentinfo"]',
-                '.ad', '.ads', '.popup', '#cookie-banner', '.menu', '.sidebar',
-                // LinkedIn-specific noise
-                '.global-nav', '.msg-overlay-container', '.artdeco-modal',
-                '.application-outlet', '.feed-shared-update', // Feed noise
-                '[data-test-nav-item]', // Navigation items
-                '.artdeco-toasts', // Toast notifications
-                'aside' // Sidebars
-            ];
-
-            clone.querySelectorAll(selectorsToRemove.join(',')).forEach(el => el.remove());
-
-            let text = clone.innerText;
-
-            // LinkedIn has lots of "See more" and "Show more" text
-            text = text.replace(/\b(see more|show more|see less|show less)\b/gi, '');
-
-            // Collapse whitespace
-            return text.replace(/\s+/g, ' ').trim();
-        };
-
-        // 13. Build structured job context for AI
-        const buildJobContext = (jobData) => {
-            if (!jobData || !jobData.title) return "";
-
-            let context = "\n--- JOB LISTING DETAILS ---\n";
-            if (jobData.title) context += `Job Title: ${jobData.title}\n`;
-            if (jobData.company) context += `Company: ${jobData.company}\n`;
-            if (jobData.location) context += `Location: ${jobData.location}\n`;
-            if (jobData.salary) context += `Salary: ${jobData.salary}\n`;
-            if (jobData.details?.length) context += `Details: ${jobData.details.join(', ')}\n`;
-            if (jobData.description) {
-                // Trim description to reasonable length
-                const desc = jobData.description.substring(0, 5000);
-                context += `\nJob Description:\n${desc}\n`;
-            }
-            return context;
-        };
-
-        const platform = getPlatform(url);
-        const metadata = getMetadata();
-        const structuredData = url.includes("linkedin.com") ? getLinkedInStructuredData() : "";
-        const keyInfo = url.includes("linkedin.com") ? getLinkedInKeyInfo() : "";
-        const jobData = getJobData(platform);
-        const jobContext = buildJobContext(jobData);
-        const mainContent = getCleanContent();
-
-        // 14. Improved LLM Context with better structure
-        const llmContext = `
-SOURCE URL: ${url}
-PLATFORM: ${platform}
-
-${metadata}
-${keyInfo}
-${jobContext}
-${structuredData}
-
---- MAIN CONTENT ---
-${mainContent.substring(0, 12000)}
-        `.trim();
-
-        let data = {
-            success: true,
-            url: url,
-            platform: platform,
-            // IMPORTANT: Support both property names for backwards compatibility
-            full_text: llmContext,
-            clean_context: llmContext,
-            char_count: llmContext.length,
-            // Structured job data for enhanced prompting
-            job_data: jobData || null,
-            // Also provide raw structured data separately if needed
-            raw_metadata: {
-                title: document.title,
-                description: document.querySelector('meta[name="description"]')?.content
-            }
-        };
-
-        console.log(`[Scraper] Platform: ${platform}, Job Data: ${jobData ? 'Yes' : 'No'}, Context: ${data.char_count} chars`);
-        return data;
-
-    } catch (e) {
-        console.error("[Scraper Error]:", e);
+    const getStructuredJob = () => {
+        const job = findByType("JobPosting");
+        if (!job) return {};
+        const address = [job.jobLocation].flat()[0]?.address;
+        const salary = job.baseSalary?.value;
+        const amount = salary?.minValue ? `${salary.minValue}-${salary.maxValue ?? ""}` : salary?.value;
         return {
-            success: false,
-            error: e.toString(),
-            url: window.location.href,
-            full_text: "",
-            clean_context: ""
+            title: job.title,
+            company: names(job.hiringOrganization),
+            location: typeof address === "string"
+                ? address
+                : [address?.addressLocality, address?.addressRegion, names(address?.addressCountry)].filter(Boolean).join(", "),
+            salary: amount && [job.baseSalary.currency, amount, salary.unitText && `per ${salary.unitText.toLowerCase()}`].filter(Boolean).join(" "),
+            details: [job.employmentType].flat().filter(Boolean).join(", "),
+            // Often HTML, and often escaped HTML inside HTML.
+            description: htmlToText(htmlToText(job.description ?? ""))
         };
-    }
+    };
+
+    // Fallbacks for pages without structured data, such as signed-in LinkedIn.
+    const SITE_SELECTORS = {
+        "LinkedIn Job": () => ({
+            title: textOf(".job-details-jobs-unified-top-card__job-title", ".topcard__title", "h1"),
+            company: textOf(
+                ".job-details-jobs-unified-top-card__company-name",
+                ".topcard__org-name-link",
+                ".jobs-unified-top-card__company-name a"
+            ),
+            location: textOf(
+                ".job-details-jobs-unified-top-card__bullet",
+                ".topcard__flavor--bullet",
+                ".jobs-unified-top-card__bullet"
+            ),
+            details: [...document.querySelectorAll(".job-details-jobs-unified-top-card__job-insight, .description__job-criteria-item")]
+                .map(el => el.innerText.trim()).join(", "),
+            description: textOf(
+                ".jobs-description__content",
+                ".jobs-box__html-content",
+                ".description__text",
+                ".show-more-less-html__markup",
+                ".jobs-description",
+                "#job-details"
+            )
+        }),
+        "Indeed Job": () => ({
+            title: textOf('[data-testid="jobsearch-JobInfoHeader-title"]', ".jobsearch-JobInfoHeader-title", "h1"),
+            company: textOf('[data-testid="inlineHeader-companyName"]', "[data-company-name]"),
+            location: textOf('[data-testid="job-location"]', ".jobsearch-JobInfoHeader-subtitle > div:last-child"),
+            salary: textOf(".jobsearch-JobMetadataHeader-salarySnippet"),
+            description: textOf("#jobDescriptionText")
+        }),
+        "Greenhouse Job": () => ({
+            title: textOf(".app-title", "h1"),
+            company: textOf(".company-name") || document.title.split(" at ")[1]?.split(" - ")[0].trim(),
+            location: textOf(".location", '[class*="location"]'),
+            description: textOf("#content", ".content", '[class*="description"]')
+        }),
+        "Lever Job": () => ({
+            title: textOf(".posting-headline h2", "h2"),
+            company: document.querySelector(".main-header-logo img")?.alt.replace(/ logo$/i, ""),
+            location: textOf(".posting-categories .location", ".workplaceTypes"),
+            description: [...document.querySelectorAll(".posting-page .section")].map(el => el.innerText.trim()).join("\n\n")
+        }),
+        "Workday Job": () => ({
+            title: textOf('[data-automation-id="jobPostingHeader"]', "h1", "h2"),
+            company: textOf('[data-automation-id="company"]'),
+            location: textOf('[data-automation-id="locations"]'),
+            description: textOf('[data-automation-id="jobPostingDescription"]')
+        }),
+        "Careers Page": () => ({
+            title: textOf("h1", '[class*="job-title"]', '[class*="jobTitle"]', '[class*="position-title"]'),
+            company: textOf('[class*="company"]', '[class*="employer"]', '[data-testid*="company"]'),
+            description: textOf('[class*="description"]', '[class*="job-details"]', '[class*="responsibilities"]')
+        })
+    };
+
+    const getJob = (platform) => {
+        const job = SITE_SELECTORS[platform]?.() ?? {};
+        for (const [key, value] of Object.entries(getStructuredJob())) {
+            if (value) job[key] = value;
+        }
+        return job;
+    };
+
+    const describeEntity = (item) => item && [
+        ["Name", item.name],
+        ["Role", names(item.jobTitle)],
+        ["Works at", names(item.worksFor)],
+        ["Education", names(item.alumniOf)],
+        ["About", item.description]
+    ];
+
+    const getLinkedInFacts = () => [
+        ["Company", textOf("h1.org-top-card-summary__title")],
+        ["Tagline", textOf(".org-top-card-summary__tagline")],
+        ["Industry", textOf(".org-top-card-summary__industry")],
+        ["Name", textOf(".text-heading-xlarge", "h1.inline")],
+        ["Headline", textOf(".text-body-medium.break-words", ".top-card-layout__headline")],
+        ["Location", textOf(".text-body-small.inline.t-black--light", ".top-card__subline-item")]
+    ];
+
+    // Page text with navigation, ads and hidden elements left out.
+    const NOISE = [
+        "script", "style", "noscript", "template", "iframe", "svg", "nav", "footer", "aside",
+        "header:not(main header, article header)",
+        '[role="navigation"]', '[role="banner"]', '[role="contentinfo"]', '[role="dialog"]',
+        ".ad", ".ads", ".popup", "#cookie-banner", ".menu", ".sidebar", ".visually-hidden", ".sr-only",
+        ".global-nav", ".msg-overlay-container", ".artdeco-modal", ".artdeco-toasts", ".feed-shared-update"
+    ].join(",");
+
+    const getPageText = () => {
+        const parts = [];
+        const visit = (node) => {
+            if (node.nodeType === Node.TEXT_NODE) {
+                parts.push(node.data.replace(/\s+/g, " "));
+                return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE || node.matches(NOISE)) return;
+            const { display } = getComputedStyle(node);
+            if (display === "none") return;
+            // Without a break, "<li>React</li><li>Node</li>" would read "ReactNode".
+            const edge = display === "inline" || display === "contents" ? "" : "\n";
+            parts.push(node.tagName === "BR" ? "\n" : edge);
+            node.childNodes.forEach(visit);
+            parts.push(edge);
+        };
+        visit(document.body);
+        return parts.join("")
+            .replace(/\b(see|show) (more|less)\b/gi, "")
+            .replace(/[ \t]*\n\s*/g, "\n")
+            .trim();
+    };
+
+    const section = (title, facts) => {
+        const lines = (facts ?? []).filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`);
+        return lines.length ? `## ${title}\n${lines.join("\n")}` : "";
+    };
+    const meta = (selector) => document.querySelector(selector)?.content;
+
+    const platform = getPlatform();
+    const job = getJob(platform);
+
+    return {
+        platform,
+        content: [
+            section("Page", [
+                ["Title", document.title],
+                ["Description", meta('meta[name="description"]') || meta('meta[property="og:description"]')]
+            ]),
+            section("Person", describeEntity(findByType("Person") ?? findByType("ProfilePage")?.mainEntity)),
+            section("Organization", describeEntity(findByType("Organization"))),
+            onSite("linkedin.com") && section("LinkedIn", getLinkedInFacts()),
+            section("Job", [
+                ["Title", job.title],
+                ["Company", job.company],
+                ["Location", job.location],
+                ["Salary", job.salary],
+                ["Details", job.details],
+                ["Description", job.description?.slice(0, MAX_DESCRIPTION)]
+            ]),
+            `## Page text\n${getPageText().slice(0, MAX_PAGE_TEXT)}`
+        ].filter(Boolean).join("\n\n")
+    };
 })();

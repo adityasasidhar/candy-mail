@@ -1,275 +1,180 @@
-// Provider configurations (mirrored from background.js)
-const PROVIDERS = {
-    gemini: {
-        name: "Google Gemini",
-        models: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"],
-        defaultModel: "gemini-2.5-flash",
-        keyPlaceholder: "AIza..."
-    },
-    openai: {
-        name: "OpenAI",
-        models: ["gpt-5.2-pro", "gpt-4.1", "gpt-5.2", "gpt-5-mini", "gpt-5-nano"],
-        defaultModel: "gpt-5-nano",
-        keyPlaceholder: "sk-..."
-    },
-    anthropic: {
-        name: "Anthropic",
-        models: ["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-5"],
-        defaultModel: "claude-sonnet-4-5",
-        keyPlaceholder: "sk-ant-..."
-    },
-    mistral: {
-        name: "Mistral AI",
-        models: ["mistral-large", "mistral-medium", "mistral-small", "mistral-mini"],
-        defaultModel: "mistral-medium",
-        keyPlaceholder: "..."
-    },
-    groq: {
-        name: "Groq",
-        models: ["llama-3.3-70b-versatile", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct"],
-        defaultModel: "openai/gpt-oss-120b",
-        keyPlaceholder: "gsk_..."
-    }
-};
+import { PROVIDERS, fetchModels } from "./lib/providers.js";
+import { loadDocuments, loadSettings, saveDocuments, saveSettings } from "./lib/store.js";
 
-// Document label options
-const DOC_LABELS = [
-    "Resume",
-    "Cover Letter",
-    "Portfolio",
-    "Project Summary",
-    "Skills Overview",
-    "Other"
-];
-
+const DOC_LABELS = ["Resume", "Cover Letter", "Portfolio", "Project Summary", "Skills Overview", "Other"];
 const MAX_DOCUMENTS = 5;
 
-// Elements
-const providerSelect = document.getElementById("provider");
-const modelSelect = document.getElementById("model");
-const apiKeyInput = document.getElementById("apiKey");
-const apiKeyLabel = document.getElementById("apiKeyLabel");
-const personalNote = document.getElementById("personalNote");
-const saveBtn = document.getElementById("saveBtn");
-const statusDiv = document.getElementById("status");
-const documentsContainer = document.getElementById("documentsContainer");
-const emptyState = document.getElementById("emptyState");
-const docCountSpan = document.getElementById("docCount");
-const addDocumentWrapper = document.getElementById("addDocumentWrapper");
-const documentFileInput = document.getElementById("documentFile");
+const $ = (id) => document.getElementById(id);
 
-// Documents array
+const providerSelect = $("provider");
+const modelSelect = $("model");
+const apiKeyInput = $("apiKey");
+const personalNote = $("personalNote");
+const refreshModelsBtn = $("refreshModels");
+
+let settings;
 let documents = [];
+// Models loaded from the provider this session, by provider.
+const loadedModels = {};
 
-// Initialize
-document.addEventListener("DOMContentLoaded", async () => {
-    // Load saved settings from sync storage
-    const syncSettings = await chrome.storage.sync.get(["apiKey", "provider", "model", "personalNote"]);
-
-    // Load documents from local storage (larger limit)
-    const localSettings = await chrome.storage.local.get(["documents"]);
-
-    if (syncSettings.provider) {
-        providerSelect.value = syncSettings.provider;
+async function init() {
+    for (const [id, { name }] of Object.entries(PROVIDERS)) {
+        providerSelect.add(new Option(name, id));
     }
-    updateProviderUI();
-
-    if (syncSettings.model) {
-        modelSelect.value = syncSettings.model;
-    }
-    if (syncSettings.apiKey) {
-        apiKeyInput.value = syncSettings.apiKey;
-    }
-    if (syncSettings.personalNote) {
-        personalNote.value = syncSettings.personalNote;
-    }
-
-    // Load documents
-    if (localSettings.documents && Array.isArray(localSettings.documents)) {
-        documents = localSettings.documents;
-    }
-
+    settings = await loadSettings();
+    documents = await loadDocuments();
+    providerSelect.value = settings.provider;
+    personalNote.value = settings.personalNote;
+    showProvider();
     renderDocuments();
-});
+}
 
-// Update UI when provider changes
-function updateProviderUI() {
-    const provider = providerSelect.value;
+// Each provider remembers its own key and model, so switching loses nothing.
+function showProvider() {
+    const provider = settings.provider;
     const config = PROVIDERS[provider];
-
-    if (!config) return;
-
-    // Update label and placeholder
-    apiKeyLabel.textContent = `${config.name} API Key`;
+    $("apiKeyLabel").textContent = `${config.name} API Key`;
+    $("apiKeyLink").href = config.keyUrl;
     apiKeyInput.placeholder = config.keyPlaceholder;
-
-    // Update model dropdown
-    modelSelect.innerHTML = "";
-    config.models.forEach(model => {
-        const option = document.createElement("option");
-        option.value = model;
-        option.textContent = formatModelName(model);
-        if (model === config.defaultModel) {
-            option.selected = true;
-        }
-        modelSelect.appendChild(option);
-    });
+    apiKeyInput.value = settings.apiKeys[provider] ?? "";
+    setModelsHint("");
+    renderModels();
 }
 
-// Format model name for display
-function formatModelName(model) {
-    // Make model names more readable
-    return model
-        .replace(/-/g, ' ')
-        .replace(/(\d{8})/, '') // Remove date suffixes
-        .replace(/latest/g, '(Latest)')
-        .replace(/exp/g, '(Experimental)')
-        .trim();
+function renderModels() {
+    const provider = settings.provider;
+    const { models, defaultModel } = PROVIDERS[provider];
+    const selected = settings.models[provider] ?? defaultModel;
+
+    const suggested = document.createElement("optgroup");
+    suggested.label = "Suggested";
+    suggested.append(...Object.entries(models).map(([id, label]) => new Option(label, id)));
+
+    const others = (loadedModels[provider] ?? []).filter(id => !models[id]);
+    if (!models[selected] && !others.includes(selected)) others.unshift(selected);
+    const more = document.createElement("optgroup");
+    more.label = "Other models";
+    more.append(...others.map(id => new Option(id, id)));
+
+    modelSelect.replaceChildren(suggested, ...(others.length ? [more] : []));
+    modelSelect.value = selected;
 }
 
-providerSelect.addEventListener("change", () => {
-    updateProviderUI();
-    apiKeyInput.value = ""; // Clear API key when switching providers
-});
+function setModelsHint(text, isError = false) {
+    $("modelsHint").textContent = text || "Load the full, current list of models your API key can use.";
+    $("modelsHint").classList.toggle("error", isError);
+}
 
-// Render documents list
-function renderDocuments() {
-    // Update count
-    docCountSpan.textContent = `${documents.length}/${MAX_DOCUMENTS}`;
-
-    // Toggle empty state
-    emptyState.style.display = documents.length === 0 ? "block" : "none";
-
-    // Toggle add button
-    if (documents.length >= MAX_DOCUMENTS) {
-        addDocumentWrapper.classList.add("disabled");
-    } else {
-        addDocumentWrapper.classList.remove("disabled");
+async function refreshModels() {
+    const provider = settings.provider;
+    const apiKey = settings.apiKeys[provider];
+    if (!apiKey) {
+        setModelsHint("Enter your API key first.", true);
+        return;
     }
-
-    // Clear existing cards (except empty state)
-    const existingCards = documentsContainer.querySelectorAll(".document-card");
-    existingCards.forEach(card => card.remove());
-
-    // Render each document
-    documents.forEach((doc, index) => {
-        const card = createDocumentCard(doc, index);
-        documentsContainer.insertBefore(card, emptyState);
-    });
+    refreshModelsBtn.disabled = true;
+    setModelsHint("Loading models…");
+    try {
+        loadedModels[provider] = await fetchModels(provider, apiKey);
+        if (provider !== settings.provider) return;
+        renderModels();
+        setModelsHint(`Your key works. ${loadedModels[provider].length} models available.`);
+    } catch (err) {
+        if (provider === settings.provider) setModelsHint(err.message, true);
+    } finally {
+        refreshModelsBtn.disabled = false;
+    }
 }
 
-// Create a document card element
-function createDocumentCard(doc, index) {
-    const card = document.createElement("div");
-    card.className = "document-card";
-    card.dataset.index = index;
+function renderDocuments() {
+    $("docCount").textContent = `${documents.length}/${MAX_DOCUMENTS}`;
+    $("emptyState").hidden = documents.length > 0;
+    $("documentFile").disabled = documents.length >= MAX_DOCUMENTS;
+    $("addDocumentWrapper").classList.toggle("disabled", documents.length >= MAX_DOCUMENTS);
+    $("documentCards").replaceChildren(...documents.map(createDocumentCard));
+}
 
-    // Label select options
-    const labelOptions = DOC_LABELS.map(label =>
-        `<option value="${label}" ${doc.label === label ? 'selected' : ''}>${label}</option>`
-    ).join("");
+function createDocumentCard(doc) {
+    const card = $("documentCardTemplate").content.cloneNode(true).firstElementChild;
+    const find = (selector) => card.querySelector(selector);
 
-    card.innerHTML = `
-        <div class="doc-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-            </svg>
-        </div>
-        <div class="doc-info">
-            <div class="doc-name" title="${doc.name}">${doc.name}</div>
-            <div class="doc-meta">
-                <select class="doc-label-select" data-index="${index}">
-                    ${labelOptions}
-                </select>
-                <span>${formatSize(doc.content.length)} chars</span>
-            </div>
-        </div>
-        <button class="doc-delete" data-index="${index}">Remove</button>
-    `;
+    find(".doc-name").textContent = doc.name;
+    find(".doc-name").title = doc.name;
+    find(".doc-size").textContent = `${formatSize(doc.content.length)} chars`;
 
-    // Add event listeners
-    const labelSelect = card.querySelector(".doc-label-select");
-    labelSelect.addEventListener("change", (e) => {
-        documents[index].label = e.target.value;
+    const label = find(".doc-label-select");
+    label.append(...DOC_LABELS.map(name => new Option(name, name)));
+    label.value = doc.label;
+    label.addEventListener("change", async () => {
+        doc.label = label.value;
+        await saveDocuments(documents);
     });
 
-    const deleteBtn = card.querySelector(".doc-delete");
-    deleteBtn.addEventListener("click", () => {
-        removeDocument(index);
+    find(".doc-delete").addEventListener("click", async () => {
+        documents = documents.filter(other => other !== doc);
+        await saveDocuments(documents);
+        renderDocuments();
+        showStatus("Document removed.", "success");
     });
-
     return card;
 }
 
-// Format character count
-function formatSize(chars) {
-    if (chars > 1000) {
-        return (chars / 1000).toFixed(1) + "k";
-    }
-    return chars;
-}
+const formatSize = (chars) => chars > 1000 ? `${(chars / 1000).toFixed(1)}k` : chars;
 
-// Remove document
-function removeDocument(index) {
-    documents.splice(index, 1);
-    renderDocuments();
-    showStatus("Document removed", "success");
-}
+async function addDocuments(files) {
+    const accepted = files.slice(0, MAX_DOCUMENTS - documents.length);
+    const problems = files.slice(accepted.length).map(file => `${file.name}: limit of ${MAX_DOCUMENTS} documents reached.`);
+    showStatus(`Processing ${accepted.length} file(s)…`, "loading");
 
-// Handle file upload
-documentFileInput.addEventListener("change", async (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
-
-    // Check limit
-    const availableSlots = MAX_DOCUMENTS - documents.length;
-    if (availableSlots <= 0) {
-        showStatus(`Maximum ${MAX_DOCUMENTS} documents allowed`, "error");
-        return;
-    }
-
-    const filesToProcess = files.slice(0, availableSlots);
-    if (files.length > availableSlots) {
-        showStatus(`Only adding ${availableSlots} file(s) - limit reached`, "loading");
-    }
-
-    showStatus(`Processing ${filesToProcess.length} file(s)...`, "loading");
-
-    try {
-        for (const file of filesToProcess) {
-            let text = "";
-
-            if (file.name.endsWith(".pdf")) {
-                text = await extractPdfText(file);
-            } else if (file.name.endsWith(".docx")) {
-                text = await extractDocxText(file);
-            } else if (file.name.endsWith(".txt")) {
-                text = await file.text();
-            } else {
-                showStatus(`Unsupported file type: ${file.name}`, "error");
-                continue;
-            }
-
-            // Add document
-            documents.push({
-                name: file.name,
-                label: guessLabel(file.name),
-                content: text.trim()
-            });
+    let added = 0;
+    for (const file of accepted) {
+        try {
+            const content = (await extractText(file)).trim();
+            if (!content) throw new Error("no text found. Is it a scan?");
+            documents.push({ name: file.name, label: guessLabel(file.name), content });
+            added++;
+        } catch (err) {
+            problems.push(`${file.name}: ${err.message}`);
         }
-
-        renderDocuments();
-        showStatus(`${filesToProcess.length} document(s) added successfully!`, "success");
-    } catch (err) {
-        showStatus("Failed to extract: " + err.message, "error");
     }
+    await saveDocuments(documents);
+    renderDocuments();
 
-    // Reset file input
-    documentFileInput.value = "";
-});
+    if (problems.length) showStatus(problems.join("\n"), "error");
+    else showStatus(`${added} document(s) added.`, "success");
+}
 
-// Guess label based on filename
+function extractText(file) {
+    switch (file.name.split(".").pop().toLowerCase()) {
+        case "pdf": return extractPdfText(file);
+        case "docx": return extractDocxText(file);
+        case "txt": return file.text();
+        default: throw new Error("unsupported file type. Use PDF, DOCX or TXT.");
+    }
+}
+
+async function extractPdfText(file) {
+    const pdfjs = await import("./vendor/pdf.min.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.mjs";
+    const task = pdfjs.getDocument({ data: await file.arrayBuffer() });
+    try {
+        const pdf = await task.promise;
+        const pages = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const { items } = await (await pdf.getPage(i)).getTextContent();
+            pages.push(items.map(item => item.str + (item.hasEOL ? "\n" : "")).join(""));
+        }
+        return pages.join("\n");
+    } finally {
+        task.destroy();
+    }
+}
+
+async function extractDocxText(file) {
+    const { value } = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return value;
+}
+
 function guessLabel(filename) {
     const lower = filename.toLowerCase();
     if (lower.includes("resume") || lower.includes("cv")) return "Resume";
@@ -280,64 +185,57 @@ function guessLabel(filename) {
     return "Other";
 }
 
-// Extract text from PDF
-async function extractPdfText(file) {
-    const arrayBuffer = await file.arrayBuffer();
-    pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-
-    let text = "";
-    for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const content = await page.getTextContent();
-        text += content.items.map(item => item.str).join(" ") + "\n";
-    }
-    return text.trim();
-}
-
-// Extract text from DOCX
-async function extractDocxText(file) {
-    const arrayBuffer = await file.arrayBuffer();
-    const result = await mammoth.extractRawText({ arrayBuffer });
-    return result.value;
-}
-
-// Save settings
-saveBtn.addEventListener("click", async () => {
-    const syncSettings = {
-        provider: providerSelect.value,
-        model: modelSelect.value,
-        apiKey: apiKeyInput.value.trim(),
-        personalNote: personalNote.value.trim()
-    };
-
-    if (!syncSettings.apiKey) {
-        showStatus("Please enter an API key.", "error");
+async function save() {
+    if (!settings.apiKeys[settings.provider]) {
+        showStatus(`Please enter your ${PROVIDERS[settings.provider].name} API key.`, "error");
+        apiKeyInput.focus();
         return;
     }
-
     try {
-        // Save API settings to sync storage
-        await chrome.storage.sync.set(syncSettings);
-
-        // Save documents to local storage (larger limit)
-        await chrome.storage.local.set({ documents: documents });
-
-        showStatus("Settings saved successfully!", "success");
+        await saveSettings(settings);
+        showStatus("Settings saved.", "success");
     } catch (err) {
-        showStatus("Failed to save: " + err.message, "error");
+        showStatus(`Failed to save: ${err.message}`, "error");
     }
-});
+}
 
-// Show status message
-function showStatus(msg, type) {
-    statusDiv.textContent = msg;
-    statusDiv.className = type;
-
+let statusTimer;
+function showStatus(message, type) {
+    clearTimeout(statusTimer);
+    $("status").textContent = message;
+    $("status").className = type;
     if (type === "success") {
-        setTimeout(() => {
-            statusDiv.className = "";
-            statusDiv.textContent = "";
+        statusTimer = setTimeout(() => {
+            $("status").textContent = "";
+            $("status").className = "";
         }, 3000);
     }
 }
+
+providerSelect.addEventListener("change", () => {
+    settings.provider = providerSelect.value;
+    showProvider();
+});
+apiKeyInput.addEventListener("input", () => {
+    settings.apiKeys[settings.provider] = apiKeyInput.value.trim();
+});
+modelSelect.addEventListener("change", () => {
+    settings.models[settings.provider] = modelSelect.value;
+});
+personalNote.addEventListener("input", () => {
+    settings.personalNote = personalNote.value.trim();
+});
+$("toggleKey").addEventListener("click", () => {
+    const show = apiKeyInput.type === "password";
+    apiKeyInput.type = show ? "text" : "password";
+    $("toggleKey").textContent = show ? "Hide" : "Show";
+});
+$("documentFile").addEventListener("change", async (event) => {
+    const files = [...event.target.files];
+    event.target.value = "";
+    if (files.length) await addDocuments(files);
+});
+refreshModelsBtn.addEventListener("click", refreshModels);
+$("saveBtn").addEventListener("click", save);
+
+init();

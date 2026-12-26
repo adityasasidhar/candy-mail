@@ -1,16 +1,21 @@
 {
     "manifest_version": 3,
     "name": "Candy Mail",
-    "version": "1.0",
+    "version": "2.0.0",
     "description": "Draft personalized cold emails instantly from any profile or webpage.",
+    "minimum_chrome_version": "126",
     "permissions": [
         "activeTab",
+        "clipboardWrite",
         "scripting",
         "storage"
     ],
     "host_permissions": [
-        "https://linkedin.com/*",
-        "https://api.linkedin.com/*"
+        "https://generativelanguage.googleapis.com/*",
+        "https://api.openai.com/*",
+        "https://api.anthropic.com/*",
+        "https://api.mistral.ai/*",
+        "https://api.groq.com/*"
     ],
     "icons": {
         "16": "icons/icon16.png",
@@ -20,26 +25,48 @@
     },
     "action": {
         "default_popup": "popup.html",
-        "default_title": "Draft Cold Email (Alt+C)"
+        "default_title": "Draft Cold Email (Alt+C)",
+        "default_icon": {
+            "16": "icons/icon16.png",
+            "32": "icons/icon32.png"
+        }
     },
-    "options_page": "options.html",
+    "options_ui": {
+        "page": "options.html",
+        "open_in_tab": true
+    },
     "background": {
-        "service_worker": "background.js"
+        "service_worker": "background.js",
+        "scripts": [
+            "background.js"
+        ],
+        "type": "module"
     },
     "commands": {
         "_execute_action": {
             "suggested_key": {
-                "default": "Alt+C",
-                "mac": "Alt+C"
+                "default": "Alt+C"
             },
             "description": "Open Candy Mail popup"
         },
         "generate_email": {
             "suggested_key": {
-                "default": "Alt+G",
-                "mac": "Alt+G"
+                "default": "Alt+G"
             },
             "description": "Generate email from current page"
+        }
+    },
+    "browser_specific_settings": {
+        "gecko": {
+            "id": "candy-mail@example.com",
+            "strict_min_version": "142.0",
+            "data_collection_permissions": {
+                "required": [
+                    "websiteContent",
+                    "personallyIdentifyingInfo",
+                    "authenticationInfo"
+                ]
+            }
         }
     }
 }
