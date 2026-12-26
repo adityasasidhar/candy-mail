@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description"
     content="Candy Mail - Draft personalized cold emails instantly from any profile or webpage using AI.">
-  <meta name="keywords" content="cold email, AI, Chrome extension, email automation, personalized emails">
+  <meta name="keywords" content="cold email, AI, Chrome extension, Firefox extension, email automation, personalized emails">
   <title>Candy Mail 🍬 - AI-Powered Cold Email Generator</title>
 
   <!-- Google Fonts -->
@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="style.css">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="icon" type="image/png" href="assets/icon.png">
 </head>
 
 <body>
@@ -34,7 +34,7 @@
         <a href="#how-it-works" class="nav-link">How It Works</a>
         <a href="#faq" class="nav-link">FAQ</a>
         <a href="#installation" class="nav-link">Install</a>
-        <a href="https://github.com/adityasasidhar/emails-are-getting-cold" target="_blank" class="nav-link nav-github">
+        <a href="https://github.com/adityasasidhar/candy-mail" target="_blank" class="nav-link nav-github">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             <path
               d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z" />
@@ -68,7 +68,7 @@
       </p>
 
       <div class="download-buttons">
-        <a href="downloads/candy-mail-extension-v1.0.zip" class="btn-browser" download>
+        <a href="downloads/candy-mail.zip" class="btn-browser" download>
           <div class="browser-icon">
             <svg viewBox="0 0 48 48" width="24" height="24">
               <circle cx="24" cy="24" r="22" fill="#fff" />
@@ -113,7 +113,7 @@
           <span>📖</span>
           Installation Guide
         </a>
-        <a href="https://github.com/adityasasidhar/emails-are-getting-cold" target="_blank" class="btn btn-secondary">
+        <a href="https://github.com/adityasasidhar/candy-mail" target="_blank" class="btn btn-secondary">
           <span>⭐</span>
           Star on GitHub
         </a>
@@ -136,20 +136,20 @@
     <div class="container">
       <div class="stats-grid">
         <div class="stat-card">
-          <div class="stat-number" data-target="1000">0</div>
+          <div class="stat-number" data-target="1000" data-suffix="+">0</div>
           <div class="stat-label">Emails Generated</div>
         </div>
         <div class="stat-card">
-          <div class="stat-number" data-target="500">0</div>
+          <div class="stat-number" data-target="500" data-suffix="+">0</div>
           <div class="stat-label">Happy Users</div>
         </div>
         <div class="stat-card">
-          <div class="stat-number" data-target="3">0</div>
+          <div class="stat-number" data-target="5">0</div>
           <div class="stat-label">AI Providers</div>
         </div>
         <div class="stat-card">
-          <div class="stat-number" data-target="100">0</div>
-          <div class="stat-label">% Free</div>
+          <div class="stat-number" data-target="100" data-suffix="%">0</div>
+          <div class="stat-label">Free</div>
         </div>
       </div>
     </div>
@@ -179,7 +179,8 @@
           <div class="feature-number">02</div>
           <h3 class="feature-title">Multi-Provider Support</h3>
           <p class="feature-description">
-            Choose between Google Gemini, OpenAI, or Groq APIs. Pick the model that works best for you.
+            Choose between Google Gemini, OpenAI, Anthropic, Mistral AI, or Groq. Pick the model that works best for
+            you, and load the latest ones any time.
           </p>
         </div>
 
@@ -187,15 +188,16 @@
           <div class="feature-number">03</div>
           <h3 class="feature-title">Resume Integration</h3>
           <p class="feature-description">
-            Upload your PDF or DOCX resume once. It's automatically used to find connection points for every email.
+            Upload your resume, portfolio, or cover letter once (PDF, DOCX, or TXT). They're used to find connection
+            points for every email.
           </p>
         </div>
 
         <div class="feature-card">
           <div class="feature-number">04</div>
-          <h3 class="feature-title">Personal Notes</h3>
+          <h3 class="feature-title">Custom Instructions</h3>
           <p class="feature-description">
-            Add custom instructions like "Keep it casual", "Mention I'm hiring", or "Ask for a coffee chat".
+            Add notes like "Keep it casual", "Mention I'm hiring", or "Ask for a coffee chat".
           </p>
         </div>
 
@@ -203,7 +205,8 @@
           <div class="feature-number">05</div>
           <h3 class="feature-title">Privacy First</h3>
           <p class="feature-description">
-            Your API key, resume, and notes are stored locally in your browser. Nothing is sent to our servers.
+            Your API key, resume, and notes are stored locally in your browser. We don't run any servers: requests go
+            straight to the AI provider you choose.
           </p>
         </div>
 
@@ -211,8 +214,7 @@
           <div class="feature-number">06</div>
           <h3 class="feature-title">Lightning Fast</h3>
           <p class="feature-description">
-            Generate personalized emails in seconds. No more staring at a blank screen trying to craft the perfect
-            message.
+            Watch your email appear as it's written, or press Alt+G to draft one and copy it without opening the popup.
           </p>
         </div>
       </div>
@@ -287,7 +289,7 @@
             </svg>
           </div>
           <span class="tech-name">OpenAI</span>
-          <span class="tech-tag">GPT-4o</span>
+          <span class="tech-tag">GPT-6</span>
         </div>
         <div class="tech-logo">
           <div class="tech-logo-icon anthropic">
@@ -339,9 +341,10 @@
             <span class="faq-icon">+</span>
           </button>
           <div class="faq-answer">
-            <p>Absolutely! Your API key, resume, and personal notes are stored <strong>locally in your browser</strong>
-              using Chrome's secure storage. We don't have servers - your data never leaves your machine except when
-              communicating directly with your chosen AI provider.</p>
+            <p>Absolutely! Your API key, resume, and instructions are stored <strong>locally in your browser</strong>
+              and never synced to your browser account. We don't have servers. When you generate an email, the text of
+              the current page, your documents, and your instructions are sent directly to the AI provider you chose, and
+              nowhere else.</p>
           </div>
         </div>
 
@@ -351,8 +354,8 @@
             <span class="faq-icon">+</span>
           </button>
           <div class="faq-answer">
-            <p>Candy Mail supports <strong>Google Gemini</strong>, <strong>OpenAI (GPT-4)</strong>, and
-              <strong>Groq</strong>. You can switch between providers anytime in the settings. We recommend Gemini for
+            <p>Candy Mail supports <strong>Google Gemini</strong>, <strong>OpenAI</strong>,
+              <strong>Anthropic</strong>, <strong>Mistral AI</strong>, and <strong>Groq</strong>. You can switch between providers anytime in the settings. We recommend Gemini for
               the best balance of quality and speed with a generous free tier.
             </p>
           </div>
@@ -387,7 +390,7 @@
             <span class="faq-icon">+</span>
           </button>
           <div class="faq-answer">
-            <p>Absolutely! Use the "Personal Notes" field to add instructions like "Keep it casual", "Be formal",
+            <p>Absolutely! Use the "Custom Instructions" field to add instructions like "Keep it casual", "Be formal",
               "Mention I'm looking for internships", or any other customization. The AI will adapt the email to your
               preferences.</p>
           </div>
@@ -454,10 +457,10 @@
               <a href="https://platform.openai.com/api-keys" target="_blank" class="api-link openai">
                 OpenAI Platform
               </a>
-              <a href="https://console.anthropic.com/" target="_blank" class="api-link anthropic">
-                Anthropic Console
+              <a href="https://platform.claude.com/settings/keys" target="_blank" class="api-link anthropic">
+                Claude Console
               </a>
-              <a href="https://console.mistral.ai/" target="_blank" class="api-link mistral">
+              <a href="https://console.mistral.ai/api-keys" target="_blank" class="api-link mistral">
                 Mistral AI Console
               </a>
               <a href="https://console.groq.com/keys" target="_blank" class="api-link groq">
@@ -475,9 +478,9 @@
               <li>Click the Candy Mail icon 🍬 in your toolbar</li>
               <li>Click the Settings/Gear icon</li>
               <li>Select your LLM provider and paste your API key</li>
-              <li>Upload your resume (PDF/DOCX) or paste text</li>
-              <li>(Optional) Add personal notes to customize tone</li>
-              <li>Click <strong>Save</strong></li>
+              <li>Upload your resume (PDF, DOCX, or TXT)</li>
+              <li>(Optional) Add custom instructions to set the tone</li>
+              <li>Click <strong>Save Settings</strong></li>
             </ol>
           </div>
         </div>
@@ -499,9 +502,9 @@
       <div class="cta-card">
         <h2>Ready to supercharge your outreach?</h2>
         <p>Download Candy Mail now and start crafting personalized emails in seconds.</p>
-        <a href="downloads/candy-mail-extension-v1.0.zip" class="btn-chrome large" download>
-          <div class="chrome-icon">
-            <svg viewBox="0 0 48 48" width="32" height="32">
+        <a href="downloads/candy-mail.zip" class="btn-browser large" download>
+          <div class="browser-icon">
+            <svg viewBox="0 0 48 48" width="24" height="24">
               <circle cx="24" cy="24" r="22" fill="#fff" />
               <path fill="#EA4335" d="M24 12c6.6 0 12 5.4 12 12h-12V12z" />
               <path fill="#4285F4" d="M24 24h12c0 6.6-5.4 12-12 12V24z" />
@@ -511,9 +514,9 @@
               <circle cx="24" cy="24" r="5" fill="#4285F4" />
             </svg>
           </div>
-          <div class="chrome-text">
-            <span class="chrome-action">Download Now</span>
-            <span class="chrome-meta">Free • Open Source</span>
+          <div class="browser-text">
+            <span class="browser-action">Download Now</span>
+            <span class="browser-meta">Free • Open Source</span>
           </div>
         </a>
       </div>
@@ -542,7 +545,7 @@
 
         <div class="footer-links">
           <h4>Resources</h4>
-          <a href="https://github.com/adityasasidhar/emails-are-getting-cold" target="_blank">GitHub</a>
+          <a href="https://github.com/adityasasidhar/candy-mail" target="_blank">GitHub</a>
           <a href="https://aistudio.google.com/app/apikey" target="_blank">Get Gemini API Key</a>
           <a href="https://platform.openai.com/api-keys" target="_blank">Get OpenAI API Key</a>
           <a href="https://console.groq.com/keys" target="_blank">Get Groq API Key</a>
@@ -550,14 +553,14 @@
 
         <div class="footer-links">
           <h4>Legal</h4>
-          <a href="#">MIT License</a>
-          <a href="#">Privacy Policy</a>
+          <a href="https://github.com/adityasasidhar/candy-mail/blob/main/LICENSE" target="_blank">MIT License</a>
+          <a href="#faq">Privacy</a>
         </div>
       </div>
 
       <div class="footer-bottom">
         <p>Made with ❤️ by <a href="https://github.com/adityasasidhar" target="_blank">Aditya</a></p>
-        <p>© 2025 Candy Mail. Open Source under MIT License.</p>
+        <p>© 2025–2027 Candy Mail. Open Source under MIT License.</p>
       </div>
     </div>
   </footer>

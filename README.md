@@ -12,46 +12,54 @@ Available for **Chrome** and **Firefox**. Supports **Google Gemini**, **OpenAI**
 
 ### Core Functionality
 - **🌐 Universal Context**: Works on any website - LinkedIn profiles, GitHub users, company pages, job postings, and more.
-- **🤖 Multi-Provider AI**: Choose between 5 leading AI providers:
-  - Google Gemini (gemini-2.5-flash, gemini-2.5-pro)
-  - OpenAI (gpt-5.2-pro, gpt-5-nano, gpt-4.1)
-  - Anthropic (claude-sonnet-4-5, claude-haiku-4-5)
-  - Mistral AI (mistral-large, mistral-medium)
-  - Groq (llama-4, gpt-oss-120b)
+- **🤖 Multi-Provider AI**: Choose between 5 AI providers. Each has its own API key and model, so you can switch without setting up again:
+  | Provider | Models |
+  |----------|--------|
+  | Google Gemini | **Gemini 4 Hydrogen**, Gemini 4 Neon, Gemini 4 Carbon, Gemini 3.5 Flash-Lite |
+  | OpenAI | **GPT-6.1 Terra**, GPT-6.2 Sol, GPT-6.3 Astra, GPT-6 Luna |
+  | Anthropic | **Claude Sonnet 5.6**, Claude Opus 5.6, Claude Fable 5.2, Claude Haiku 5.5 |
+  | Mistral AI | **Mistral Large**, Mistral Small, Ministral 14B, Ministral 8B |
+  | Groq | **GPT-OSS 120B**, GPT-OSS 20B, Qwen 3.8 27B |
+
+  Defaults are in bold. Newer models don't need an update: the **Refresh** button in Settings loads every model your API key can use.
 
 ### Document Support
-- **📄 Multi-Document Upload**: Upload up to 5 documents (PDF/DOCX) - resume, portfolio, cover letter, etc.
+- **📄 Multi-Document Upload**: Upload up to 5 documents (PDF, DOCX or TXT) - resume, portfolio, cover letter, etc.
 - **🏷️ Document Labels**: Categorize each document for better context (Resume, Portfolio, Project Summary, etc.)
-- **📝 Personal Notes**: Add custom instructions like "Keep it casual" or "Mention I'm looking for internships".
+- **📝 Custom Instructions**: Add notes like "Keep it casual" or "Mention I'm looking for internships".
 
 ### User Experience
 - **⌨️ Keyboard Shortcuts**:
   - `Alt+C` - Open extension popup
   - `Alt+G` - Generate email and copy to clipboard instantly
-- **📊 Progress Indicator**: Animated progress bar showing generation status
+- **⚡ Live Drafts**: The email appears as it is written. You can stop it, edit it, or close the popup and come back to it
 - **📜 Email History**: Saves last 50 generated emails with timestamps
 - **🎯 Better Error Messages**: Contextual error handling with troubleshooting tips
 
 ### Privacy & Security
-- **🔒 100% Local Storage**: API keys, documents, and history stored locally in your browser
-- **🚫 No Servers**: Nothing is sent to our servers - only direct API calls to your chosen AI provider
-- **🔐 Secure**: Uses `chrome.storage` / `browser.storage` for encrypted local storage
+- **🔒 Local Storage**: API keys, documents and history stay in your browser's extension storage on this device and are not synced. Browsers don't encrypt this storage, so use a key you can revoke
+- **🚫 No Servers**: Each draft is one request straight to the AI provider you chose. It contains the text of the current page, your documents and your custom instructions
+- **👆 Only When You Ask**: Candy Mail can only read a page after you click its icon or press a shortcut
 
 ---
 
 ## 📥 Installation
 
 ### Chrome / Edge / Brave
-1. Download the extension from our [website](https://adityasasidhar.github.io/emails-are-getting-cold/) or clone this repo
+1. Download and extract the extension from our [website](https://candy-mail.vercel.app/), or clone this repo
 2. Open Chrome and navigate to `chrome://extensions`
 3. Enable **Developer mode** (toggle in top right)
 4. Click **Load unpacked**
-5. Select the `extension` folder
+5. Select the extracted folder (or `extension` if you cloned the repo)
+
+Needs Chrome 126 or newer.
 
 ### Firefox
 1. **Install from Mozilla Add-ons**: [addons.mozilla.org/firefox/addon/candymail](https://addons.mozilla.org/en-US/firefox/addon/candymail/)
 2. Click **Add to Firefox**
 3. Done! The extension is ready to use.
+
+Needs Firefox 142 or newer.
 
 ---
 
@@ -62,8 +70,8 @@ Available for **Chrome** and **Firefox**. Supports **Google Gemini**, **OpenAI**
    |----------|------|-------|
    | Google Gemini | [AI Studio](https://aistudio.google.com/app/apikey) | Free tier available |
    | OpenAI | [Platform](https://platform.openai.com/api-keys) | Pay-as-you-go |
-   | Anthropic | [Console](https://console.anthropic.com/) | Pay-as-you-go |
-   | Mistral AI | [Console](https://console.mistral.ai/) | Free tier available |
+   | Anthropic | [Console](https://platform.claude.com/settings/keys) | Pay-as-you-go |
+   | Mistral AI | [Console](https://console.mistral.ai/api-keys) | Free tier available |
    | Groq | [Console](https://console.groq.com/keys) | Free tier available |
 
 2. **Configure Extension**:
@@ -72,9 +80,9 @@ Available for **Chrome** and **Firefox**. Supports **Google Gemini**, **OpenAI**
    - Select your **AI Provider** and paste your **API Key**
    - Choose your preferred **Model**
    - Upload your **Documents** (resume, portfolio, etc.)
-   - (Optional) Add a **Personal Note** for tone customization
+   - (Optional) Add **Custom Instructions** to set the tone
 
-3. Click **Save**
+3. Click **Save Settings**
 
 ---
 
@@ -84,8 +92,8 @@ Available for **Chrome** and **Firefox**. Supports **Google Gemini**, **OpenAI**
 1. Navigate to any profile page (LinkedIn, GitHub, job posting, etc.)
 2. Click the **Candy Mail** icon 🍬
 3. Click **Generate Email**
-4. Watch the progress bar as AI analyzes the page
-5. Copy the generated email or edit it directly
+4. Watch the email being written
+5. Edit it directly if you like, then copy it
 6. Check the **History** tab to reuse previous emails
 
 ### Using Keyboard Shortcuts
@@ -96,11 +104,11 @@ Available for **Chrome** and **Firefox**. Supports **Google Gemini**, **OpenAI**
 
 ## 🛠️ Tech Stack
 
-- **Browser Extensions**: Manifest V3 (Chrome) / Manifest V2 (Firefox)
-- **AI Integration**: Multi-provider support with unified API handling
-- **PDF.js**: Mozilla's PDF text extraction library
-- **Mammoth.js**: DOCX to text conversion
-- **Vanilla JS/CSS**: Lightweight, no-framework implementation
+- **Browser Extension**: Manifest V3, with one codebase for Chrome and Firefox
+- **AI Integration**: Direct streaming requests to each provider's API
+- **[PDF.js](https://github.com/mozilla/pdf.js)** 6.5 (Apache-2.0): PDF text extraction
+- **[Mammoth.js](https://github.com/mwilliamson/mammoth.js)** 1.13 (BSD-2-Clause): DOCX to text conversion
+- **Vanilla JS/CSS**: No framework, no bundler
 - **Apple-Inspired UI**: Dark theme with modern aesthetics
 
 ---
@@ -108,17 +116,41 @@ Available for **Chrome** and **Firefox**. Supports **Google Gemini**, **OpenAI**
 ## 📁 Project Structure
 
 ```
-├── extension/              # Chrome extension
+├── extension/              # The extension, for Chrome and Firefox
 │   ├── manifest.json
-│   ├── background.js       # AI API calls & keyboard shortcuts
-│   ├── popup.html/js       # Main UI with history & progress
+│   ├── background.js       # Generation & keyboard shortcuts
+│   ├── popup.html/js       # Main UI with live draft & history
 │   ├── options.html/js     # Settings page
 │   ├── content_scripts/    # Page content scraper
-│   └── vendor/             # PDF.js, Mammoth.js
-├── extension-firefox/      # Firefox extension (Manifest V2)
-├── website/                # Landing page
+│   ├── lib/
+│   │   ├── providers.js    # Endpoints, models & stream formats for each AI provider
+│   │   ├── prompt.js       # The email-writing prompt
+│   │   └── store.js        # Storage layout & upgrade from version 1
+│   └── vendor/             # PDF.js, Mammoth.js (unmodified official builds)
+├── tests/                  # Unit tests
+├── scripts/vendor.js       # Copies the libraries into extension/vendor
+├── website/                # Landing page and Chrome download
 └── README.md
 ```
+
+---
+
+## 👩‍💻 Development
+
+The extension runs straight from the `extension` folder, with no build step. The commands below need Node.js 22 or newer.
+
+| Command | What it does |
+|---------|--------------|
+| `npm test` | Runs the unit tests |
+| `npm run lint` | Checks the extension with Mozilla's linter. Expect warnings about the libraries in `vendor/` and about Firefox ignoring `service_worker` |
+| `npm run build` | Packages `extension/` into `website/downloads/candy-mail.zip`. Run it after every change to the extension, because the website serves this file |
+| `npm install && npm run vendor` | Updates PDF.js and Mammoth.js, after changing their versions in `package.json` |
+
+**Try it in Firefox**: open `about:debugging`, click **This Firefox** → **Load Temporary Add-on**, and select `extension/manifest.json`.
+
+**Release**: raise `version` in `extension/manifest.json`, then run `npm run build`. The same zip can be uploaded to Mozilla Add-ons. If the reviewers ask for source code, everything outside `vendor/` is hand-written and unminified, and `npm ci && npm run vendor` reproduces `vendor/` from the official npm packages.
+
+**Add or change a model**: edit `extension/lib/providers.js`.
 
 ---
 

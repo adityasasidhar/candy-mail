@@ -22,7 +22,7 @@ function initNavbar() {
     if (!navbar) return;
 
     window.addEventListener('scroll', () => {
-        if (window.pageYOffset > 20) {
+        if (window.scrollY > 20) {
             navbar.classList.add('scrolled');
         } else {
             navbar.classList.remove('scrolled');
@@ -67,10 +67,11 @@ function initSmoothScroll() {
     document.querySelectorAll('a[href^="#"]').forEach(anchor => {
         anchor.addEventListener('click', function (e) {
             e.preventDefault();
-            const target = document.querySelector(this.getAttribute('href'));
+            const id = this.getAttribute('href').slice(1);
+            const target = id ? document.getElementById(id) : document.documentElement;
             if (target) {
                 const offset = 100;
-                const position = target.getBoundingClientRect().top + window.pageYOffset - offset;
+                const position = target.getBoundingClientRect().top + window.scrollY - offset;
                 window.scrollTo({ top: position, behavior: 'smooth' });
             }
         });
@@ -129,7 +130,7 @@ function initScrollToTop() {
     if (!btn) return;
 
     window.addEventListener('scroll', () => {
-        btn.classList.toggle('visible', window.pageYOffset > 400);
+        btn.classList.toggle('visible', window.scrollY > 400);
     });
 
     btn.addEventListener('click', () => {
@@ -159,7 +160,7 @@ function initStatsCounter() {
 
 function animateCounter(el, start, end, duration) {
     const startTime = performance.now();
-    const suffix = end === 100 ? '%' : '+';
+    const suffix = el.dataset.suffix ?? '';
 
     const step = (now) => {
         const progress = Math.min((now - startTime) / duration, 1);
